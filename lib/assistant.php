@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config.php';
 
+/* ╔══════════════════════════════════════════════════════════════════╗
+   ║  Ollama API helpers                                             ║
+   ╚══════════════════════════════════════════════════════════════════╝ */
+
 function fetch_ollama_tags(): ?array
 {
     if (!OLLAMA_ENABLED) {
         return null;
     }
 
-    $baseUrl = rtrim(OLLAMA_BASE_URL, '/');
+    $baseUrl  = rtrim(OLLAMA_BASE_URL, '/');
     $endpoint = $baseUrl . '/api/tags';
 
     $ch = curl_init($endpoint);
@@ -20,11 +24,12 @@ function fetch_ollama_tags(): ?array
 
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPGET => true,
-        CURLOPT_TIMEOUT => OLLAMA_TIMEOUT_SECONDS,
+        CURLOPT_HTTPGET        => true,
+        CURLOPT_TIMEOUT        => 10,
+        CURLOPT_CONNECTTIMEOUT => 5,
     ]);
 
-    $result = curl_exec($ch);
+    $result   = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
 
@@ -74,15 +79,19 @@ function resolve_ollama_model(?string $requestedModel): string
     return in_array($requested, $models, true) ? $requested : OLLAMA_MODEL;
 }
 
+/* ╔══════════════════════════════════════════════════════════════════╗
+   ║  Message building                                               ║
+   ╚══════════════════════════════════════════════════════════════════╝ */
+
 function build_chat_messages(string $systemPrompt, string $message, array $history): array
 {
     $messages = [
         ['role' => 'system', 'content' => $systemPrompt],
     ];
 
-    $recentHistory = array_slice($history, -20);
+    $recentHistory = array_slice($history, -(MAX_HISTORY_MESSAGES));
     foreach ($recentHistory as $item) {
-        $role = $item['role'] ?? 'user';
+        $role    = $item['role'] ?? 'user';
         $content = trim((string) ($item['contenido'] ?? ''));
         if ($content !== '' && in_array($role, ['user', 'assistant', 'system'], true)) {
             $messages[] = ['role' => $role, 'content' => $content];
@@ -90,9 +99,17 @@ function build_chat_messages(string $systemPrompt, string $message, array $histo
     }
 
     $messages[] = ['role' => 'user', 'content' => $message];
-
     return $messages;
 }
+
+function estimate_tokens(string $text): int
+{
+    return (int) ceil(mb_strlen($text) / 3.5);
+}
+
+/* ╔══════════════════════════════════════════════════════════════════╗
+   ║  Ollama provider                                                ║
+   ╚══════════════════════════════════════════════════════════════════╝ */
 
 function generate_ollama_reply(string $systemPrompt, string $message, array $history, ?string $model = null): ?string
 {
@@ -100,17 +117,18 @@ function generate_ollama_reply(string $systemPrompt, string $message, array $his
         return null;
     }
 
-    $baseUrl = rtrim(OLLAMA_BASE_URL, '/');
+    $baseUrl  = rtrim(OLLAMA_BASE_URL, '/');
     $endpoint = $baseUrl . '/api/chat';
     $messages = build_chat_messages($systemPrompt, $message, $history);
-    $resolvedModel = resolve_ollama_model($model);
+    $resolved = resolve_ollama_model($model);
 
     $payload = [
-        'model' => $resolvedModel,
+        'model'    => $resolved,
         'messages' => $messages,
-        'stream' => false,
-        'options' => [
+        'stream'   => false,
+        'options'  => [
             'temperature' => 0.6,
+            'num_predict' => 2048,
         ],
     ];
 
@@ -121,15 +139,14 @@ function generate_ollama_reply(string $systemPrompt, string $message, array $his
 
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST => true,
-        CURLOPT_HTTPHEADER => [
-            'Content-Type: application/json',
-        ],
-        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
-        CURLOPT_TIMEOUT => OLLAMA_TIMEOUT_SECONDS,
+        CURLOPT_POST           => true,
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_TIMEOUT        => OLLAMA_TIMEOUT_SECONDS,
+        CURLOPT_CONNECTTIMEOUT => 10,
     ]);
 
-    $result = curl_exec($ch);
+    $result   = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
 
@@ -148,42 +165,9 @@ function generate_ollama_reply(string $systemPrompt, string $message, array $his
     return $content !== '' ? $content : null;
 }
 
-function generate_local_reply(string $systemPrompt, string $message, array $history): string
-{
-    $normalized = mb_strtolower(trim($message));
-
-    if ($normalized === '') {
-        return 'No he recibido texto. Escríbeme una pregunta concreta y te ayudo.';
-    }
-
-    if (str_contains($normalized, 'orm')) {
-        return "En ORM mapeas clases a tablas. Un patrón útil es: entidad `Usuario`, repositorio para CRUD, y consultas parametrizadas para evitar SQL injection.";
-    }
-
-    if (str_contains($normalized, 'sql injection') || str_contains($normalized, 'inyeccion')) {
-        return "Usa sentencias preparadas siempre. Ejemplo: `prepare('SELECT * FROM usuarios WHERE email = ?')` + `execute([\$email])`. Nunca concatenes texto del usuario en SQL.";
-    }
-
-    if (str_contains($normalized, 'normaliza') || str_contains($normalized, 'normalización')) {
-        return "Regla rápida: 1FN (atributos atómicos), 2FN (sin dependencias parciales), 3FN (sin dependencias transitivas). Luego revisa claves y cardinalidades.";
-    }
-
-    if (str_contains($normalized, 'hola') || str_contains($normalized, 'buenas')) {
-        return '¡Hola! Soy tu tutor de Acceso a datos. Si quieres, empezamos por modelado, SQL, ORM o transacciones.';
-    }
-
-    $lastTurns = array_slice($history, -4);
-    $contextHint = '';
-    foreach ($lastTurns as $turn) {
-        if (($turn['role'] ?? '') === 'user') {
-            $contextHint = (string) ($turn['contenido'] ?? '');
-        }
-    }
-
-    return "Te respondo como tutor DAM2. Según tu pregunta, te recomiendo: 1) definir tablas y relaciones, 2) preparar consultas seguras, 3) validar errores y pruebas. "
-        . ($contextHint !== '' ? "Conectándolo con tu conversación previa: \"{$contextHint}\". " : '')
-        . "Si quieres, te doy ahora el código completo paso a paso.";
-}
+/* ╔══════════════════════════════════════════════════════════════════╗
+   ║  OpenAI provider                                                ║
+   ╚══════════════════════════════════════════════════════════════════╝ */
 
 function generate_openai_reply(string $systemPrompt, string $message, array $history): ?string
 {
@@ -195,24 +179,26 @@ function generate_openai_reply(string $systemPrompt, string $message, array $his
     $payloadMessages = build_chat_messages($systemPrompt, $message, $history);
 
     $payload = [
-        'model' => 'gpt-4o-mini',
-        'messages' => $payloadMessages,
+        'model'       => OPENAI_MODEL,
+        'messages'    => $payloadMessages,
         'temperature' => 0.6,
+        'max_tokens'  => 2048,
     ];
 
     $ch = curl_init('https://api.openai.com/v1/chat/completions');
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST => true,
-        CURLOPT_HTTPHEADER => [
+        CURLOPT_POST           => true,
+        CURLOPT_HTTPHEADER     => [
             'Content-Type: application/json',
             'Authorization: Bearer ' . $apiKey,
         ],
-        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
-        CURLOPT_TIMEOUT => 30,
+        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_TIMEOUT        => OPENAI_TIMEOUT,
+        CURLOPT_CONNECTTIMEOUT => 10,
     ]);
 
-    $result = curl_exec($ch);
+    $result   = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
 
@@ -223,6 +209,55 @@ function generate_openai_reply(string $systemPrompt, string $message, array $his
     $decoded = json_decode($result, true);
     return $decoded['choices'][0]['message']['content'] ?? null;
 }
+
+/* ╔══════════════════════════════════════════════════════════════════╗
+   ║  Local fallback (sin IA)                                        ║
+   ╚══════════════════════════════════════════════════════════════════╝ */
+
+function generate_local_reply(string $systemPrompt, string $message, array $history): string
+{
+    $normalized = mb_strtolower(trim($message));
+
+    if ($normalized === '') {
+        return 'No he recibido texto. Escríbeme una pregunta concreta y te ayudo.';
+    }
+
+    $patterns = [
+        'orm'                                                     => "**ORM (Object-Relational Mapping)**\n\nEn ORM mapeas clases a tablas. Un patrón útil es:\n\n```php\n\$stmt = \$pdo->prepare('SELECT * FROM usuarios WHERE email = ?');\n\$stmt->execute([\$email]);\n\$usuario = \$stmt->fetch(PDO::FETCH_ASSOC);\n```\n\nVentajas: abstracción, seguridad, mantenimiento. Desventajas: rendimiento en queries complejas.",
+        'sql injection|inyeccion'                                 => "**Prevención de SQL Injection**\n\nUsa **sentencias preparadas** siempre:\n\n```php\n// ❌ Vulnerable\n\$query = \"SELECT * FROM usuarios WHERE email = '\$email'\";\n\n// ✅ Seguro\n\$stmt = \$pdo->prepare('SELECT * FROM usuarios WHERE email = ?');\n\$stmt->execute([\$email]);\n```\n\nNunca concatenes datos del usuario directamente en SQL.",
+        'normaliza|normalización'                                 => "**Normalización de bases de datos**\n\n- **1FN:** Atributos atómicos (sin datos compuestos)\n- **2FN:** Sin dependencias parciales de la clave\n- **3FN:** Sin dependencias transitivas\n\nEjemplo: separar `dirección` en `calle`, `ciudad`, `cp` cumple 1FN.",
+        'transaccion|transacciones|transaction'                   => "**Transacciones en PHP/PDO**\n\n```php\ntry {\n    \$pdo->beginTransaction();\n    \$pdo->exec(\"UPDATE cuentas SET saldo = saldo - 100 WHERE id = 1\");\n    \$pdo->exec(\"UPDATE cuentas SET saldo = saldo + 100 WHERE id = 2\");\n    \$pdo->commit();\n} catch (Exception \$e) {\n    \$pdo->rollBack();\n}\n```\n\nGarantizan ACID: Atomicidad, Consistencia, Aislamiento, Durabilidad.",
+        'pdo|prepared statement|sentencia preparada'              => "**PDO y Prepared Statements**\n\nPDO es la interfaz estándar de PHP para acceso a bases de datos:\n\n```php\n\$pdo = new PDO('mysql:host=localhost;dbname=test', 'user', 'pass');\n\$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);\n\n\$stmt = \$pdo->prepare('INSERT INTO usuarios (nombre, email) VALUES (?, ?)');\n\$stmt->execute(['Juan', 'juan@dam2.com']);\n```",
+        'crud|crear|leer|actualizar|eliminar'                     => "**Operaciones CRUD con PDO**\n\n- **Create:** `INSERT INTO tabla (col) VALUES (?)`\n- **Read:** `SELECT * FROM tabla WHERE id = ?`\n- **Update:** `UPDATE tabla SET col = ? WHERE id = ?`\n- **Delete:** `DELETE FROM tabla WHERE id = ?`\n\nSiempre usa prepared statements y verifica `rowCount()` tras modificaciones.",
+        'hola|buenas|hey'                                         => "¡Hola! 👋 Soy tu **tutor de Acceso a datos**.\n\nPuedo ayudarte con:\n- **SQL y modelado** de bases de datos\n- **PDO** y sentencias preparadas\n- **ORM** y patrones de acceso a datos\n- **Transacciones** y concurrencia\n- **Normalización** y diseño relacional\n\n¿Sobre qué tema quieres profundizar?",
+    ];
+
+    foreach ($patterns as $pattern => $response) {
+        if (preg_match('/(' . $pattern . ')/iu', $normalized)) {
+            return $response;
+        }
+    }
+
+    $lastTurns   = array_slice($history, -4);
+    $contextHint = '';
+    foreach ($lastTurns as $turn) {
+        if (($turn['role'] ?? '') === 'user') {
+            $contextHint = (string) ($turn['contenido'] ?? '');
+        }
+    }
+
+    return "Como tutor de **Acceso a datos DAM2**, te recomiendo:\n\n"
+        . "1. **Definir tablas y relaciones** con claves foráneas\n"
+        . "2. **Usar consultas preparadas** para seguridad\n"
+        . "3. **Implementar transacciones** para operaciones críticas\n"
+        . "4. **Validar datos** tanto en cliente como servidor\n\n"
+        . ($contextHint !== '' ? "_Conectándolo con tu consulta anterior sobre: \"{$contextHint}\"_\n\n" : '')
+        . '¿Quieres que profundice en alguno de estos puntos con código de ejemplo?';
+}
+
+/* ╔══════════════════════════════════════════════════════════════════╗
+   ║  Orchestrator — Ollama → OpenAI → Local fallback                ║
+   ╚══════════════════════════════════════════════════════════════════╝ */
 
 function generate_assistant_reply(string $systemPrompt, string $message, array $history, ?string $model = null): string
 {
