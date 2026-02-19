@@ -31,18 +31,18 @@ Diseñado como proyecto de referencia para **Acceso a datos** (DAM2), demuestra 
 
 ## Características principales
 
-| Módulo | Funcionalidad |
-|--------|--------------|
-| **Autenticación** | Registro / login con `password_hash()`, sesiones PHP seguras, cookie cleanup en logout |
-| **Conversaciones** | CRUD completo, renombrado, archivado, mensaje de bienvenida automático |
-| **Chat con IA** | Orquestador de 3 proveedores: Ollama → OpenAI → Fallback local inteligente |
-| **Markdown** | Renderizado en tiempo real de código, negritas, cursivas, listas y cabeceras |
-| **Modo oscuro** | Tema claro/oscuro con `localStorage`, CSS Custom Properties y transiciones suaves |
-| **Exportación** | Descarga la conversación completa como archivo `.txt` |
-| **Rate limiting** | Control de mensajes por minuto para prevenir abuso |
-| **Métricas** | Estimación de tokens, tiempo de respuesta del modelo, contador de mensajes |
-| **UX moderna** | Indicador de escritura, auto-resize del textarea, búsqueda de conversaciones, copiar código, toast notifications |
-| **Responsive** | Diseño adaptativo con breakpoints a 960px y 480px |
+| Módulo             | Funcionalidad                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| **Autenticación**  | Registro / login con `password_hash()`, sesiones PHP seguras, cookie cleanup en logout                           |
+| **Conversaciones** | CRUD completo, renombrado, archivado, mensaje de bienvenida automático                                           |
+| **Chat con IA**    | Orquestador de 3 proveedores: Ollama → OpenAI → Fallback local inteligente                                       |
+| **Markdown**       | Renderizado en tiempo real de código, negritas, cursivas, listas y cabeceras                                     |
+| **Modo oscuro**    | Tema claro/oscuro con `localStorage`, CSS Custom Properties y transiciones suaves                                |
+| **Exportación**    | Descarga la conversación completa como archivo `.txt`                                                            |
+| **Rate limiting**  | Control de mensajes por minuto para prevenir abuso                                                               |
+| **Métricas**       | Estimación de tokens, tiempo de respuesta del modelo, contador de mensajes                                       |
+| **UX moderna**     | Indicador de escritura, auto-resize del textarea, búsqueda de conversaciones, copiar código, toast notifications |
+| **Responsive**     | Diseño adaptativo con breakpoints a 960px y 480px                                                                |
 
 ---
 
@@ -144,14 +144,14 @@ export OPENAI_API_KEY="sk-..."
 
 Todas las constantes se centralizan en [`config.php`](config.php):
 
-| Constante | Descripción | Valor por defecto |
-|-----------|------------|-------------------|
-| `OLLAMA_BASE_URL` | URL del servidor Ollama | `http://127.0.0.1:11434` |
-| `OLLAMA_MODEL` | Modelo por defecto | `qwen2.5-coder:7b` |
-| `OPENAI_MODEL` | Modelo de fallback en la nube | `gpt-4o-mini` |
-| `RATE_LIMIT_MESSAGES_PER_MINUTE` | Límite de mensajes/min | `12` |
-| `MAX_MESSAGE_LENGTH` | Caracteres máximos por mensaje | `5000` |
-| `MAX_HISTORY_MESSAGES` | Mensajes de contexto para la IA | `30` |
+| Constante                        | Descripción                     | Valor por defecto        |
+| -------------------------------- | ------------------------------- | ------------------------ |
+| `OLLAMA_BASE_URL`                | URL del servidor Ollama         | `http://127.0.0.1:11434` |
+| `OLLAMA_MODEL`                   | Modelo por defecto              | `qwen2.5-coder:7b`       |
+| `OPENAI_MODEL`                   | Modelo de fallback en la nube   | `gpt-4o-mini`            |
+| `RATE_LIMIT_MESSAGES_PER_MINUTE` | Límite de mensajes/min          | `12`                     |
+| `MAX_MESSAGE_LENGTH`             | Caracteres máximos por mensaje  | `5000`                   |
+| `MAX_HISTORY_MESSAGES`           | Mensajes de contexto para la IA | `30`                     |
 
 ---
 
@@ -159,35 +159,35 @@ Todas las constantes se centralizan en [`config.php`](config.php):
 
 ### Autenticación — `api/auth.php`
 
-| Método | Acción | Descripción |
-|--------|--------|-------------|
-| `GET` | `?action=me` | Estado de la sesión actual |
+| Método | Acción             | Descripción                              |
+| ------ | ------------------ | ---------------------------------------- |
+| `GET`  | `?action=me`       | Estado de la sesión actual               |
 | `POST` | `action: register` | Crear cuenta (username, email, password) |
-| `POST` | `action: login` | Iniciar sesión (email, password) |
-| `POST` | `action: logout` | Cerrar sesión |
+| `POST` | `action: login`    | Iniciar sesión (email, password)         |
+| `POST` | `action: logout`   | Cerrar sesión                            |
 
 ### Conversaciones — `api/conversations.php`
 
-| Método | Acción | Descripción |
-|--------|--------|-------------|
-| `GET` | — | Listar conversaciones del usuario |
-| `POST` | `action: create` | Crear nueva conversación |
-| `POST` | `action: rename` | Renombrar conversación |
-| `POST` | `action: delete` | Eliminar conversación |
+| Método | Acción           | Descripción                       |
+| ------ | ---------------- | --------------------------------- |
+| `GET`  | —                | Listar conversaciones del usuario |
+| `POST` | `action: create` | Crear nueva conversación          |
+| `POST` | `action: rename` | Renombrar conversación            |
+| `POST` | `action: delete` | Eliminar conversación             |
 
 ### Mensajes — `api/messages.php`
 
-| Método | Parámetros | Descripción |
-|--------|-----------|-------------|
-| `GET` | `conversation_id` | Obtener mensajes de una conversación |
+| Método | Parámetros                        | Descripción                           |
+| ------ | --------------------------------- | ------------------------------------- |
+| `GET`  | `conversation_id`                 | Obtener mensajes de una conversación  |
 | `POST` | `conversation_id, message, model` | Enviar mensaje y recibir respuesta IA |
 
 ### Modelos — `api/models.php`
 
-| Método | Descripción |
-|--------|-------------|
-| `GET` | Listar modelos disponibles en Ollama |
-| `POST` | Seleccionar modelo activo |
+| Método | Descripción                          |
+| ------ | ------------------------------------ |
+| `GET`  | Listar modelos disponibles en Ollama |
+| `POST` | Seleccionar modelo activo            |
 
 ---
 
@@ -230,7 +230,7 @@ NousGPT/
 
 ## Autor
 
-**Luis Rodrigo Cepeda Villaverde**  
+**Luis Rodriguez Cedeño**  
 DAM2 — Acceso a datos  
 📧 [luisrocedev](https://github.com/luisrocedev)
 

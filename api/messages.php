@@ -123,7 +123,7 @@ json_response([
     ],
     'assistant_reply' => $assistantReply,
     'model'           => $effectiveModel,
-    'response_time_ms'=> $responseTimeMs,
+    'response_time_ms' => $responseTimeMs,
     'tokens'          => [
         'user'      => $userTokens,
         'assistant' => $assistantTokens,

@@ -89,7 +89,7 @@ function build_chat_messages(string $systemPrompt, string $message, array $histo
         ['role' => 'system', 'content' => $systemPrompt],
     ];
 
-    $recentHistory = array_slice($history, -(MAX_HISTORY_MESSAGES));
+    $recentHistory = array_slice($history, - (MAX_HISTORY_MESSAGES));
     foreach ($recentHistory as $item) {
         $role    = $item['role'] ?? 'user';
         $content = trim((string) ($item['contenido'] ?? ''));

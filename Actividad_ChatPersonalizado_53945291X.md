@@ -529,70 +529,72 @@ json_response([
 ```javascript
 // assets/app.js — Cliente JavaScript con estado centralizado
 
-'use strict';
+"use strict";
 
 const state = {
-    user: null,
-    conversations: [],
-    activeConversationId: null,
-    models: [],
-    selectedModel: '',
-    sending: false,
-    searchQuery: '',
+  user: null,
+  conversations: [],
+  activeConversationId: null,
+  models: [],
+  selectedModel: "",
+  sending: false,
+  searchQuery: "",
 };
 
 // Capa de comunicación con la API
 async function api(url, options = {}) {
-    const response = await fetch(url, {
-        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-        ...options,
-    });
-    const data = await response.json();
-    if (!response.ok || data.ok === false) {
-        throw new Error(data.error || `Error ${response.status}`);
-    }
-    return data;
+  const response = await fetch(url, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options,
+  });
+  const data = await response.json();
+  if (!response.ok || data.ok === false) {
+    throw new Error(data.error || `Error ${response.status}`);
+  }
+  return data;
 }
 
 // Cargar sesión al iniciar la aplicación
 async function loadSession() {
-    try {
-        const data = await api('api/auth.php?action=me');
-        if (data.authenticated) {
-            state.user = data.user;
-            renderAuth();
-            await Promise.all([loadModels(), loadConversations()]);
-        }
-    } catch (err) {
-        // No autenticado — se muestra la vista de login
+  try {
+    const data = await api("api/auth.php?action=me");
+    if (data.authenticated) {
+      state.user = data.user;
+      renderAuth();
+      await Promise.all([loadModels(), loadConversations()]);
     }
+  } catch (err) {
+    // No autenticado — se muestra la vista de login
+  }
 }
 
 // Cargar conversaciones del usuario
 async function loadConversations() {
-    try {
-        const data = await api('api/conversations.php');
-        state.conversations = data.conversations || [];
-    } catch {
-        state.conversations = [];
-    }
-    renderConversations();
+  try {
+    const data = await api("api/conversations.php");
+    state.conversations = data.conversations || [];
+  } catch {
+    state.conversations = [];
+  }
+  renderConversations();
 
-    if (state.activeConversationId) {
-        await loadMessages(state.activeConversationId);
-    }
+  if (state.activeConversationId) {
+    await loadMessages(state.activeConversationId);
+  }
 }
 
 // Cargar mensajes de una conversación específica
 async function loadMessages(conversationId) {
-    try {
-        const data = await api(`api/messages.php?conversation_id=${conversationId}`);
-        state.activeConversationId = Number(conversationId);
-        el.conversationTitle.textContent = data.conversation.titulo;
-        renderMessages(data.messages || []);
-    } catch (err) {
-        showToast(err.message);
-    }
+  try {
+    const data = await api(
+      `api/messages.php?conversation_id=${conversationId}`,
+    );
+    state.activeConversationId = Number(conversationId);
+    el.conversationTitle.textContent = data.conversation.titulo;
+    renderMessages(data.messages || []);
+  } catch (err) {
+    showToast(err.message);
+  }
 }
 ```
 
@@ -600,99 +602,101 @@ async function loadMessages(conversationId) {
 
 Las respuestas del asistente se renderizan con un parser de Markdown propio que soporta bloques de código, negritas, cursivas, cabeceras y listas:
 
-```javascript
+````javascript
 // Renderizador de Markdown ligero (sin dependencias)
 function renderMarkdown(text) {
-    if (!text) return '';
-    let html = escapeHtml(text);
+  if (!text) return "";
+  let html = escapeHtml(text);
 
-    // Bloques de código: ```lang\n...\n```
-    html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_match, lang, code) => {
-        const label = lang || 'código';
-        const id = 'cb_' + Math.random().toString(36).slice(2, 8);
-        return `<div class="code-block">
+  // Bloques de código: ```lang\n...\n```
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_match, lang, code) => {
+    const label = lang || "código";
+    const id = "cb_" + Math.random().toString(36).slice(2, 8);
+    return `<div class="code-block">
             <div class="code-block-header">
                 <span>${escapeHtml(label)}</span>
                 <button class="code-block-copy" onclick="copyCodeBlock(this, '${id}')">Copiar</button>
             </div>
             <code class="code-block-code" id="${id}">${code}</code>
         </div>`;
-    });
+  });
 
-    // Código en línea, negritas, cursivas, cabeceras, listas
-    html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-    html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-    html = html.replace(/^- (.+)$/gm, '<li>$1</li>');
-    html = html.replace(/\n\n/g, '</p><p>');
+  // Código en línea, negritas, cursivas, cabeceras, listas
+  html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/^### (.+)$/gm, "<h3>$1</h3>");
+  html = html.replace(/^## (.+)$/gm, "<h2>$1</h2>");
+  html = html.replace(/^- (.+)$/gm, "<li>$1</li>");
+  html = html.replace(/\n\n/g, "</p><p>");
 
-    return html;
+  return html;
 }
 
 // Renderizado de mensajes con distinción visual usuario/asistente
 function renderMessages(messages = []) {
-    el.messages.innerHTML = messages
-        .map((msg) => {
-            const isAssistant = msg.role === 'assistant';
-            const roleLabel = isAssistant ? 'MentorIA' : 'Tú';
-            const bodyContent = isAssistant ? renderMarkdown(msg.contenido) : escapeHtml(msg.contenido);
-            const timeStr = msg.created_at ? timeAgo(msg.created_at) : '';
+  el.messages.innerHTML = messages
+    .map((msg) => {
+      const isAssistant = msg.role === "assistant";
+      const roleLabel = isAssistant ? "MentorIA" : "Tú";
+      const bodyContent = isAssistant
+        ? renderMarkdown(msg.contenido)
+        : escapeHtml(msg.contenido);
+      const timeStr = msg.created_at ? timeAgo(msg.created_at) : "";
 
-            return `
+      return `
             <article class="msg ${msg.role}">
                 <div class="msg-header">${roleLabel}</div>
                 <div class="msg-body">${bodyContent}</div>
                 <div class="msg-footer"><span>${timeStr}</span></div>
             </article>`;
-        })
-        .join('');
+    })
+    .join("");
 
-    requestAnimationFrame(() => {
-        el.messages.scrollTop = el.messages.scrollHeight;
-    });
+  requestAnimationFrame(() => {
+    el.messages.scrollTop = el.messages.scrollHeight;
+  });
 }
-```
+````
 
 ### Envío de mensajes con indicador de escritura
 
 ```javascript
 // Enviar mensaje y recibir respuesta de IA
-el.messageForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (state.sending || !state.activeConversationId) return;
+el.messageForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (state.sending || !state.activeConversationId) return;
 
-    const message = el.messageInput.value.trim();
-    if (!message) return;
+  const message = el.messageInput.value.trim();
+  if (!message) return;
 
-    try {
-        setSendingState(true);   // Muestra indicador de escritura ⋯
-        const data = await api('api/messages.php', {
-            method: 'POST',
-            body: JSON.stringify({
-                conversation_id: state.activeConversationId,
-                message,
-                model: state.selectedModel,
-            }),
-        });
+  try {
+    setSendingState(true); // Muestra indicador de escritura ⋯
+    const data = await api("api/messages.php", {
+      method: "POST",
+      body: JSON.stringify({
+        conversation_id: state.activeConversationId,
+        message,
+        model: state.selectedModel,
+      }),
+    });
 
-        // Actualizar modelo si cambió
-        if (data.model) {
-            state.selectedModel = data.model;
-            renderModelPicker();
-        }
-
-        el.messageInput.value = '';
-        el.charCount.textContent = `0 / ${el.messageInput.maxLength}`;
-
-        await loadMessages(state.activeConversationId);
-        await loadConversations();
-    } catch (err) {
-        showToast(err.message);
-    } finally {
-        setSendingState(false);  // Oculta indicador de escritura
-        el.messageInput.focus();
+    // Actualizar modelo si cambió
+    if (data.model) {
+      state.selectedModel = data.model;
+      renderModelPicker();
     }
+
+    el.messageInput.value = "";
+    el.charCount.textContent = `0 / ${el.messageInput.maxLength}`;
+
+    await loadMessages(state.activeConversationId);
+    await loadConversations();
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    setSendingState(false); // Oculta indicador de escritura
+    el.messageInput.focus();
+  }
 });
 ```
 
@@ -701,17 +705,18 @@ el.messageForm.addEventListener('submit', async (e) => {
 ```javascript
 // Sistema de temas con CSS Custom Properties
 function getStoredTheme() {
-    return localStorage.getItem('nousgpt_theme') || 'light';
+  return localStorage.getItem("nousgpt_theme") || "light";
 }
 
 function setTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('nousgpt_theme', theme);
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem("nousgpt_theme", theme);
 }
 
 function toggleTheme() {
-    const current = document.documentElement.getAttribute('data-theme') || 'light';
-    setTheme(current === 'light' ? 'dark' : 'light');
+  const current =
+    document.documentElement.getAttribute("data-theme") || "light";
+  setTheme(current === "light" ? "dark" : "light");
 }
 
 // Se aplica al cargar la página para evitar flash
