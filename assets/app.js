@@ -164,7 +164,13 @@ async function api(url, options = {}) {
         ...options,
     });
 
-    const data = await response.json();
+    let data;
+    try {
+        data = await response.json();
+    } catch {
+        throw new Error(`Error del servidor (${response.status}). Verifica que MAMP esté ejecutándose.`);
+    }
+
     if (!response.ok || data.ok === false) {
         throw new Error(data.error || `Error ${response.status}`);
     }
@@ -473,13 +479,19 @@ el.messageInput.addEventListener('keydown', (e) => {
 // Login
 el.loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const emailInput = document.getElementById('loginEmail');
+    const passInput  = document.getElementById('loginPassword');
+    if (!emailInput.value.trim() || !passInput.value) {
+        showToast('Introduce email y contraseña', 4000);
+        return;
+    }
     try {
         const data = await api('api/auth.php', {
             method: 'POST',
             body: JSON.stringify({
                 action: 'login',
-                email: document.getElementById('loginEmail').value,
-                password: document.getElementById('loginPassword').value,
+                email: emailInput.value,
+                password: passInput.value,
             }),
         });
         state.user = data.user;
@@ -487,29 +499,35 @@ el.loginForm.addEventListener('submit', async (e) => {
         await Promise.all([loadModels(), loadConversations()]);
         showToast('Sesión iniciada');
     } catch (err) {
-        showToast(err.message);
+        showToast('⚠️ ' + (err.message || 'Email o contraseña incorrectos'), 5000);
     }
 });
 
 // Register
 el.registerForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const username = document.getElementById('registerUsername').value.trim();
+    const email    = document.getElementById('registerEmail').value.trim();
+    const password = document.getElementById('registerPassword').value;
+    if (!username || !email || !password) {
+        showToast('Todos los campos son obligatorios', 4000);
+        return;
+    }
+    if (password.length < 6) {
+        showToast('La contraseña debe tener al menos 6 caracteres', 4000);
+        return;
+    }
     try {
         const data = await api('api/auth.php', {
             method: 'POST',
-            body: JSON.stringify({
-                action: 'register',
-                username: document.getElementById('registerUsername').value,
-                email: document.getElementById('registerEmail').value,
-                password: document.getElementById('registerPassword').value,
-            }),
+            body: JSON.stringify({ action: 'register', username, email, password }),
         });
         state.user = data.user;
         renderAuth();
         await Promise.all([loadModels(), loadConversations()]);
-        showToast('Cuenta creada');
+        showToast('Cuenta creada correctamente');
     } catch (err) {
-        showToast(err.message);
+        showToast('⚠️ ' + (err.message || 'No se pudo crear la cuenta'), 5000);
     }
 });
 

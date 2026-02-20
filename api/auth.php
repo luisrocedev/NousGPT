@@ -11,21 +11,26 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $action = $_GET['action'] ?? '';
 
 if ($method === 'GET' && $action === 'me') {
-    $userId = get_authenticated_user_id();
-    if ($userId === null) {
+    try {
+        $userId = get_authenticated_user_id();
+        if ($userId === null) {
+            json_response(['ok' => true, 'authenticated' => false]);
+        }
+
+        $stmt = $pdo->prepare('SELECT id, username, email, created_at, last_login FROM usuarios WHERE id = ?');
+        $stmt->execute([$userId]);
+        $user = $stmt->fetch();
+
+        if (!$user) {
+            session_destroy();
+            json_response(['ok' => true, 'authenticated' => false]);
+        }
+
+        json_response(['ok' => true, 'authenticated' => true, 'user' => $user]);
+    } catch (Throwable $e) {
+        error_log('[NousGPT] auth.php me error: ' . $e->getMessage());
         json_response(['ok' => true, 'authenticated' => false]);
     }
-
-    $stmt = $pdo->prepare('SELECT id, username, email, created_at, last_login FROM usuarios WHERE id = ?');
-    $stmt->execute([$userId]);
-    $user = $stmt->fetch();
-
-    if (!$user) {
-        session_destroy();
-        json_response(['ok' => true, 'authenticated' => false]);
-    }
-
-    json_response(['ok' => true, 'authenticated' => true, 'user' => $user]);
 }
 
 if ($method !== 'POST') {

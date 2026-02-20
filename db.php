@@ -19,18 +19,40 @@ function get_pdo(): PDO
         DB_SOCKET
     );
 
-    $pdo = new PDO($dsn, DB_USER, DB_PASS, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
+    try {
+        $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+    } catch (PDOException $e) {
+        error_log('[NousGPT] Database connection failed: ' . $e->getMessage());
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'ok'    => false,
+            'error' => 'No se pudo conectar a la base de datos. Verifica que MySQL (MAMP) esté en ejecución.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     return $pdo;
 }
 
 function init_database(PDO $pdo): void
 {
-    $pdo->exec('CREATE DATABASE IF NOT EXISTS `chat_academico` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-    $pdo->exec('USE `chat_academico`');
+    try {
+        $pdo->exec('CREATE DATABASE IF NOT EXISTS `chat_academico` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $pdo->exec('USE `chat_academico`');
+    } catch (PDOException $e) {
+        error_log('[NousGPT] init_database failed: ' . $e->getMessage());
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'ok'    => false,
+            'error' => 'Error al inicializar la base de datos: ' . $e->getMessage(),
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS usuarios (

@@ -87,9 +87,16 @@ $sessionModel   = clean_text((string) ($_SESSION['selected_model'] ?? ''), 100);
 $effectiveModel = resolve_ollama_model($selectedModel !== '' ? $selectedModel : ($sessionModel !== '' ? $sessionModel : OLLAMA_MODEL));
 $_SESSION['selected_model'] = $effectiveModel;
 
-$startTime      = microtime(true);
-$assistantReply = generate_assistant_reply((string) $conversation['system_prompt'], $message, $history, $effectiveModel);
-$responseTimeMs = (int) round((microtime(true) - $startTime) * 1000);
+// Generate assistant reply with error handling
+try {
+    $startTime      = microtime(true);
+    $assistantReply = generate_assistant_reply((string) $conversation['system_prompt'], $message, $history, $effectiveModel);
+    $responseTimeMs = (int) round((microtime(true) - $startTime) * 1000);
+} catch (Throwable $aiError) {
+    error_log('[NousGPT] AI generation error: ' . $aiError->getMessage());
+    $assistantReply = 'Lo siento, hubo un error al generar la respuesta. Por favor, inténtalo de nuevo.';
+    $responseTimeMs = 0;
+}
 
 $userTokens      = estimate_tokens($message);
 $assistantTokens = estimate_tokens($assistantReply);
@@ -109,10 +116,11 @@ try {
 
     $pdo->commit();
 } catch (Throwable $error) {
+    error_log('[NousGPT] DB save error: ' . $error->getMessage());
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    json_response(['ok' => false, 'error' => 'No se pudo guardar el mensaje.'], 500);
+    json_response(['ok' => false, 'error' => 'No se pudo guardar el mensaje: ' . $error->getMessage()], 500);
 }
 
 json_response([

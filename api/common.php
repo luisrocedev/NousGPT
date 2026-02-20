@@ -2,8 +2,29 @@
 
 declare(strict_types=1);
 
-ini_set('display_errors', 0);
-error_reporting(0);
+ini_set('display_errors', '0');
+error_reporting(E_ALL);
+ini_set('log_errors', '1');
+ini_set('error_log', __DIR__ . '/../logs/php_errors.log');
+
+/* ── Global exception / error handler ─────────────────────────────── */
+set_exception_handler(function (Throwable $e): void {
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    error_log('[NousGPT] Uncaught exception: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    echo json_encode([
+        'ok'    => false,
+        'error' => 'Error interno del servidor. Revisa los logs para más detalles.',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+});
+
+set_error_handler(function (int $severity, string $message, string $file, int $line): bool {
+    if (!(error_reporting() & $severity)) {
+        return false;
+    }
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
 
 session_start();
 
